@@ -1,22 +1,23 @@
 // Mock OperationEvent data for the /v2 timeline prototype.
-// Normalized union across all record types. Non-hospitality language
-// throughout: people / spaces / requests / upkeep.
+// Mirrors the REAL Supabase schema per docs/mobile-v2-data-architecture.md §1:
+// every row is "<source_table>:<row_id>" with realistic people / spaces /
+// money drawn from the actual domains (applications, referrals, bookings,
+// payment_records, events + RSVPs, follow_ups, upkeep, vendor work,
+// communications, admin_notes, screening_calls).
 
 export type OperationEventType =
   | "application"
   | "referral"
+  | "booking"
+  | "payment"
+  | "event"
+  | "rsvp"
   | "follow_up"
-  | "arrival"
-  | "departure"
-  | "request"
-  | "assignment"
-  | "turnover"
   | "upkeep"
   | "vendor_work"
-  | "event"
   | "communication"
-  | "payment"
-  | "note";
+  | "note"
+  | "screening";
 
 export type OperationStatus =
   | "complete"
@@ -27,31 +28,30 @@ export type OperationStatus =
   | "blocked";
 
 export interface OperationEvent {
-  id: string;
-  at: string; // ISO timestamp
+  id: string; // "<source_table>:<row_id>" — deep-link key
+  at: string; // ISO timestamp placing the row on the stream
   type: OperationEventType;
   subject: string; // person / space / vendor / event the row is about
   detail: string; // one line of context
   status: OperationStatus;
   action: string; // the single contextual action label
+  amountCents?: number; // money lens (signed, EUR cents)
   href: string; // deep link into the existing module (stubbed in prototype)
 }
 
 const TYPE_LABEL: Record<OperationEventType, string> = {
   application: "Application",
   referral: "Referral",
+  booking: "Booking",
+  payment: "Payment",
+  event: "Event",
+  rsvp: "RSVP",
   follow_up: "Follow-up",
-  arrival: "Arrival",
-  departure: "Departure",
-  request: "Request",
-  assignment: "Assignment",
-  turnover: "Turnover",
   upkeep: "Upkeep",
   vendor_work: "Vendor work",
-  event: "Event",
   communication: "Message",
-  payment: "Payment",
   note: "Note",
+  screening: "Screening",
 };
 
 const STATUS_LABEL: Record<OperationStatus, string> = {
@@ -70,7 +70,20 @@ export function statusLabel(s: OperationStatus) {
   return STATUS_LABEL[s];
 }
 
-/** Build a realistic stream around `now`: ~5 days back, ~5 days forward. */
+/** Queue counters — mirrors metrics_summary(): filtered counts over the same
+ * tables the stream unions (applications pending, referrals unconverted,
+ * payment_records outstanding). */
+export const MOCK_COUNTERS = {
+  applicationsPending: 3,
+  referralsOpen: 4,
+  managedCents: 128_400_00, // €128,400 managed across payment_records
+};
+
+/**
+ * Build a realistic stream around `now`: ~5 days back, ~5 days forward.
+ * Sorted ascending; the client splits past/future and renders newest-first
+ * (Robinhood-style: Now at the top, scroll down into history).
+ */
 export function buildMockStream(now: Date): OperationEvent[] {
   const at = (dayOffset: number, h: number, m = 0) => {
     const d = new Date(now);
@@ -80,41 +93,330 @@ export function buildMockStream(now: Date): OperationEvent[] {
   };
 
   const rows: OperationEvent[] = [
-    // ---- History (completed) ----
-    { id: "pay-0941", at: at(-5, 10, 12), type: "payment", subject: "Mara Ellingsen", detail: "Quarterly contribution received — €4,800", status: "complete", action: "View", href: "/v2" },
-    { id: "note-0877", at: at(-5, 8, 40), type: "note", subject: "Roca Llisa — Studio", detail: "Window latch sticks in humidity; monitor through summer", status: "complete", action: "Open", href: "/v2" },
-    { id: "upk-0912", at: at(-4, 15, 30), type: "upkeep", subject: "Can Verde — Pool", detail: "Filter cycle replaced, chemistry balanced", status: "complete", action: "View", href: "/v2" },
-    { id: "com-0861", at: at(-4, 9, 5), type: "communication", subject: "Tomas Reyes", detail: "Re: arrival logistics — confirmed driver details", status: "complete", action: "Read", href: "/v2" },
-    { id: "app-0204", at: at(-3, 17, 22), type: "application", subject: "Ines Kovač", detail: "Full application submitted via referral from Mara E.", status: "complete", action: "Review", href: "/v2" },
-    { id: "tov-0408", at: at(-3, 11, 0), type: "turnover", subject: "Roca Llisa — Suite 2", detail: "Reset after departure; linen and minibar restocked", status: "complete", action: "View", href: "/v2" },
-    { id: "dep-0312", at: at(-3, 10, 15), type: "departure", subject: "Henrik Aalto", detail: "Departed Suite 2 — left on schedule, no issues", status: "complete", action: "Open", href: "/v2" },
-    { id: "evt-0119", at: at(-2, 19, 30), type: "event", subject: "Long-table dinner", detail: "14 people, courtyard — vendors settled, feedback logged", status: "complete", action: "Recap", href: "/v2" },
-    { id: "vnd-0155", at: at(-2, 14, 45), type: "vendor_work", subject: "Ferrer Electrics", detail: "Studio lighting circuit repaired and load-tested", status: "complete", action: "View", href: "/v2" },
-    { id: "req-0744", at: at(-1, 16, 10), type: "request", subject: "Sofia Lindqvist", detail: "Late departure requested — approved to 14:00", status: "complete", action: "Open", href: "/v2" },
-    { id: "fol-0092", at: at(-1, 11, 30), type: "follow_up", subject: "Ines Kovač", detail: "References checked — two strong responses received", status: "complete", action: "Open", href: "/v2" },
-    { id: "arr-0288", at: at(-1, 9, 20), type: "arrival", subject: "Jonas Weber", detail: "Arrived Can Verde — key handoff complete, walkthrough done", status: "complete", action: "Open", href: "/v2" },
-    { id: "pay-0942", at: at(-1, 8, 5), type: "payment", subject: "Atelier Nord SL", detail: "Vendor invoice settled — €1,140 (electrical works)", status: "complete", action: "View", href: "/v2" },
+    // ---- History ----
+    {
+      id: "payment_records:9c41f2",
+      at: at(-5, 10, 12),
+      type: "payment",
+      subject: "Mara Ellingsen",
+      detail: "Quarterly contribution received — Casa Marina",
+      status: "complete",
+      action: "View",
+      amountCents: 480_000,
+      href: "/v2",
+    },
+    {
+      id: "admin_notes:0877ab",
+      at: at(-5, 8, 40),
+      type: "note",
+      subject: "Casa Marina — Garden Suite",
+      detail: "Window latch sticks in humidity; monitor through summer",
+      status: "complete",
+      action: "Open",
+      href: "/v2",
+    },
+    {
+      id: "applications:0204cd",
+      at: at(-4, 17, 22),
+      type: "application",
+      subject: "Ines Kovač",
+      detail: "Full application submitted — referred by Mara E.",
+      status: "review",
+      action: "Review",
+      href: "/v2",
+    },
+    {
+      id: "screening_calls:8e1201",
+      at: at(-4, 14, 0),
+      type: "screening",
+      subject: "Tomas Reyes",
+      detail: "Screening call completed — strong fit, notes logged",
+      status: "complete",
+      action: "Recap",
+      href: "/v2",
+    },
+    {
+      id: "email_messages:0861e",
+      at: at(-4, 9, 5),
+      type: "communication",
+      subject: "Anna Petrov",
+      detail: "Re: arrival logistics — confirmed driver details",
+      status: "complete",
+      action: "Read",
+      href: "/v2",
+    },
+    {
+      id: "bookings:0312ab",
+      at: at(-3, 10, 15),
+      type: "booking",
+      subject: "Henrik Aalto",
+      detail: "Departed Casa Marina Suite 2 — on schedule, no issues",
+      status: "complete",
+      action: "Open",
+      href: "/v2",
+    },
+    {
+      id: "upkeep_tasks:0408",
+      at: at(-3, 11, 40),
+      type: "upkeep",
+      subject: "Casa Marina — Suite 2",
+      detail: "Turnover complete — linen reset, ready for next stay",
+      status: "complete",
+      action: "View",
+      href: "/v2",
+    },
+    {
+      id: "events:0119zz",
+      at: at(-2, 19, 30),
+      type: "event",
+      subject: "Long-table dinner",
+      detail: "14 guests, courtyard — vendors settled, feedback logged",
+      status: "complete",
+      action: "Recap",
+      href: "/v2",
+    },
+    {
+      id: "event_rsvps:5aa2c1",
+      at: at(-2, 16, 5),
+      type: "rsvp",
+      subject: "Carmen Ortiz",
+      detail: "RSVP'd attending — Summer salon (+1 guest)",
+      status: "complete",
+      action: "View",
+      href: "/v2",
+    },
+    {
+      id: "vendor_jobs:0155ff",
+      at: at(-2, 14, 45),
+      type: "vendor_work",
+      subject: "Ferrer Electrics",
+      detail: "Suite lighting circuit repaired and load-tested",
+      status: "complete",
+      action: "View",
+      amountCents: -114_000,
+      href: "/v2",
+    },
+    {
+      id: "follow_ups:0092aa",
+      at: at(-1, 11, 30),
+      type: "follow_up",
+      subject: "Ines Kovač",
+      detail: "References checked — two strong responses received",
+      status: "complete",
+      action: "Open",
+      href: "/v2",
+    },
+    {
+      id: "bookings:0288cd",
+      at: at(-1, 9, 20),
+      type: "booking",
+      subject: "Jonas Weber",
+      detail: "Arrived Can Verde — key handoff complete, walkthrough done",
+      status: "complete",
+      action: "Open",
+      href: "/v2",
+    },
+    {
+      id: "payment_records:9c42a1",
+      at: at(-1, 8, 5),
+      type: "payment",
+      subject: "Ferrer Electrics",
+      detail: "Vendor invoice settled — electrical works",
+      status: "complete",
+      action: "View",
+      amountCents: -114_000,
+      href: "/v2",
+    },
+    {
+      id: "referral_credits:0031x",
+      at: at(-1, 7, 45),
+      type: "referral",
+      subject: "Henrik Aalto → Elias Brandt",
+      detail: "Referral converted — credit issued to Henrik",
+      status: "complete",
+      action: "Track",
+      amountCents: 25_000,
+      href: "/v2",
+    },
 
     // ---- Today, before now ----
-    { id: "com-0867", at: at(0, 8, 50), type: "communication", subject: "Ops digest", detail: "Morning summary sent to operators — 3 items flagged", status: "complete", action: "Read", href: "/v2" },
-    { id: "tov-0409", at: at(0, 9, 40), type: "turnover", subject: "Roca Llisa — Suite 4", detail: "Mid-occupancy refresh completed", status: "complete", action: "View", href: "/v2" },
+    {
+      id: "email_campaigns:0867",
+      at: at(0, 8, 50),
+      type: "communication",
+      subject: "Ops digest",
+      detail: "Morning summary sent to operators — 3 items flagged",
+      status: "complete",
+      action: "Read",
+      href: "/v2",
+    },
+    {
+      id: "upkeep_tasks:0409",
+      at: at(0, 9, 40),
+      type: "upkeep",
+      subject: "Casa Marina — Suite 4",
+      detail: "Mid-stay refresh completed",
+      status: "complete",
+      action: "View",
+      href: "/v2",
+    },
+    {
+      id: "applications:0206gh",
+      at: at(0, 10, 15),
+      type: "application",
+      subject: "Carmen Ortiz",
+      detail: "New application — waiting on screening window pick",
+      status: "review",
+      action: "Review",
+      href: "/v2",
+    },
 
     // ---- Today, upcoming ----
-    { id: "req-0745", at: at(0, 13, 0), type: "request", subject: "Jonas Weber", detail: "Extra workspace setup in Can Verde study", status: "confirm", action: "Confirm", href: "/v2" },
-    { id: "app-0205", at: at(0, 15, 30), type: "application", subject: "Dario Fuentes", detail: "Application awaiting review — referral from Sofia L.", status: "review", action: "Review", href: "/v2" },
-    { id: "fol-0093", at: at(0, 17, 0), type: "follow_up", subject: "Petra Novak", detail: "Second conversation scheduled — prepare notes", status: "prepare", action: "Prepare", href: "/v2" },
+    {
+      id: "follow_ups:0093bb",
+      at: at(0, 13, 0),
+      type: "follow_up",
+      subject: "Petra Novak",
+      detail: "Second conversation this afternoon — prepare notes",
+      status: "prepare",
+      action: "Prepare",
+      href: "/v2",
+    },
+    {
+      id: "applications:0205ef",
+      at: at(0, 15, 30),
+      type: "application",
+      subject: "Dario Fuentes",
+      detail: "Application awaiting review — referred by Sofia L.",
+      status: "review",
+      action: "Review",
+      href: "/v2",
+    },
+    {
+      id: "screening_calls:8e1202",
+      at: at(0, 17, 0),
+      type: "screening",
+      subject: "Elias Brandt",
+      detail: "Screening call — 30 min, video link sent",
+      status: "ready",
+      action: "Join",
+      href: "/v2",
+    },
 
     // ---- Future (scheduled) ----
-    { id: "arr-0289", at: at(1, 11, 0), type: "arrival", subject: "Amelie Fontaine", detail: "Arrives Roca Llisa Suite 3 — airport transfer 10:15", status: "ready", action: "Brief", href: "/v2" },
-    { id: "asg-0501", at: at(1, 9, 0), type: "assignment", subject: "Turnover crew B", detail: "Assigned to Suite 3 preparation window 09:00–11:00", status: "ready", action: "View", href: "/v2" },
-    { id: "vnd-0156", at: at(2, 10, 0), type: "vendor_work", subject: "Verde Gardens", detail: "Quarterly grounds maintenance — courtyard + terraces", status: "confirm", action: "Confirm", href: "/v2" },
-    { id: "dep-0313", at: at(2, 12, 0), type: "departure", subject: "Jonas Weber", detail: "Departs Can Verde — key return and walkthrough", status: "prepare", action: "Prepare", href: "/v2" },
-    { id: "pay-0943", at: at(3, 9, 0), type: "payment", subject: "Amelie Fontaine", detail: "Balance due on arrival — €2,350 outstanding", status: "confirm", action: "Chase", href: "/v2" },
-    { id: "upk-0913", at: at(3, 14, 0), type: "upkeep", subject: "Can Verde — HVAC", detail: "Seasonal service — filters and coolant check", status: "blocked", action: "Resolve", href: "/v2" },
-    { id: "evt-0120", at: at(4, 18, 30), type: "event", subject: "Summer salon", detail: "22 people expected — catering quote pending approval", status: "review", action: "Review", href: "/v2" },
-    { id: "ref-0031", at: at(4, 10, 0), type: "referral", subject: "Henrik Aalto → Elias Brandt", detail: "Referral link shared — awaiting first application step", status: "ready", action: "Track", href: "/v2" },
-    { id: "com-0868", at: at(5, 9, 0), type: "communication", subject: "Weekly bulletin", detail: "Draft to members — schedule send after review", status: "prepare", action: "Draft", href: "/v2" },
-    { id: "note-0878", at: at(5, 16, 0), type: "note", subject: "Roca Llisa — Gate north", detail: "Keypad battery due for replacement this window", status: "ready", action: "Open", href: "/v2" },
+    {
+      id: "bookings:0289ef",
+      at: at(1, 11, 0),
+      type: "booking",
+      subject: "Amelie Fontaine",
+      detail: "Arrives Casa Marina Suite 3 — airport transfer 10:15",
+      status: "ready",
+      action: "Brief",
+      href: "/v2",
+    },
+    {
+      id: "upkeep_tasks:0410",
+      at: at(1, 9, 0),
+      type: "upkeep",
+      subject: "Casa Marina — Suite 3",
+      detail: "Pre-arrival turnover — crew B, 09:00–11:00 window",
+      status: "prepare",
+      action: "View",
+      href: "/v2",
+    },
+    {
+      id: "payment_records:9c43b2",
+      at: at(1, 9, 30),
+      type: "payment",
+      subject: "Amelie Fontaine",
+      detail: "Balance due on arrival — outstanding",
+      status: "confirm",
+      action: "Chase",
+      amountCents: 235_000,
+      href: "/v2",
+    },
+    {
+      id: "bookings:0313gh",
+      at: at(2, 12, 0),
+      type: "booking",
+      subject: "Jonas Weber",
+      detail: "Departs Can Verde — key return and walkthrough",
+      status: "prepare",
+      action: "Prepare",
+      href: "/v2",
+    },
+    {
+      id: "vendor_jobs:0156gh",
+      at: at(2, 10, 0),
+      type: "vendor_work",
+      subject: "Verde Gardens",
+      detail: "Quarterly grounds maintenance — courtyard + terraces",
+      status: "confirm",
+      action: "Confirm",
+      amountCents: -68_000,
+      href: "/v2",
+    },
+    {
+      id: "upkeep_tasks:0913",
+      at: at(3, 14, 0),
+      type: "upkeep",
+      subject: "Can Verde — HVAC",
+      detail: "Seasonal service blocked — awaiting compressor part",
+      status: "blocked",
+      action: "Resolve",
+      href: "/v2",
+    },
+    {
+      id: "events:0120ab",
+      at: at(4, 18, 30),
+      type: "event",
+      subject: "Summer salon",
+      detail: "22 expected — catering quote pending approval",
+      status: "review",
+      action: "Review",
+      href: "/v2",
+    },
+    {
+      id: "referral_links:0032y",
+      at: at(4, 10, 0),
+      type: "referral",
+      subject: "Sofia Lindqvist → Anaïs Morel",
+      detail: "Referral link shared — awaiting first application step",
+      status: "ready",
+      action: "Track",
+      href: "/v2",
+    },
+    {
+      id: "follow_ups:0094cc",
+      at: at(5, 9, 30),
+      type: "follow_up",
+      subject: "Dario Fuentes",
+      detail: "Decision follow-up due — confirm membership terms",
+      status: "prepare",
+      action: "Prepare",
+      href: "/v2",
+    },
+    {
+      id: "email_campaigns:0868",
+      at: at(5, 9, 0),
+      type: "communication",
+      subject: "Weekly bulletin",
+      detail: "Draft to members — schedule send after review",
+      status: "prepare",
+      action: "Draft",
+      href: "/v2",
+    },
+    {
+      id: "payment_records:9c44c3",
+      at: at(5, 12, 0),
+      type: "payment",
+      subject: "Atelier Nord SL",
+      detail: "Monthly retainer due — recurring",
+      status: "confirm",
+      action: "Chase",
+      amountCents: 190_000,
+      href: "/v2",
+    },
   ];
 
   return rows.sort((a, b) => a.at.localeCompare(b.at));
