@@ -4,8 +4,9 @@
 **Aesthetic pivot (v2):** Alex rejected the first pass ("Signal Ink") as too
 cold and instrument-like. The direction is now **warm, luxurious editorial** —
 a near-black forest field, satin champagne-gold accent, and a high-contrast
-display serif (Fraunces at high optical size + full SOFT axis) as the defining
-voice. The operational-timeline information architecture is unchanged; only
+display serif (Fraunces at high optical size, `opsz 144 / SOFT 0`) as the
+defining voice. SOFT stays at **0**: softening rounds the terminals and the
+surface loses the Didone edge the moodboard depends on. The operational-timeline information architecture is unchanged; only
 the visual voice pivoted from *instrument panel* to *editorial salon*.
 
 **Principle:** the console is an *operational instrument*, not a dashboard —

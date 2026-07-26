@@ -1,9 +1,30 @@
-/* Mobile V2 — "Warm Editorial" theme (pivot from cool Signal Ink).
-   Self-contained: imported only by the /v2 route group. Scoped under .v2-root
-   so the legacy console globals are never affected. Blur budget: blur exists
-   ONLY on the bottom rail and the Collecta portrait button (static elements).
-   The scrolling stream never uses backdrop-filter. Ambient warmth is baked
-   radial-gradient vignettes — zero runtime filter. */
+/* ============================================================================
+   Mobile V2 — "Warm Editorial" DESIGN KIT
+   ============================================================================
+   This file is the entire visual vocabulary of the /v2 surface. It is imported
+   only by the /v2 route group and scoped under .v2-root, so legacy console
+   globals are never touched.
+
+   ── THE RULE FOR AGENTS ───────────────────────────────────────────────────
+   Screens are markup + data. They are NOT styling.
+   Never write a hex value, a shadow, a gradient, or a blur inside a .tsx file.
+   Every affordance in this product exists either as a class in this file or as
+   a component in ./kit.tsx. If a screen needs something that doesn't exist:
+   add it HERE (in the right section), give it a name, then use it.
+   A screen diff that contains `#`, `rgba(`, `shadow-[`, or `blur(` is wrong.
+   ──────────────────────────────────────────────────────────────────────────
+
+   Blur budget (hard): blur exists ONLY on the bottom rail, the Collecta orb,
+   and the Collecta panel while open. The scrolling stream never blurs.
+   Ambient warmth is baked radial-gradients — zero runtime filter.
+
+   Sections:
+     1. Tokens          2. Field & type      3. Surfaces
+     4. Timeline        5. Controls          6. Collecta
+     7. Motion          8. Reduced motion
+   ========================================================================= */
+
+/* ── 1. Tokens ───────────────────────────────────────────────────────────── */
 
 @theme inline {
   --color-v2-field: #0b0f0c;
@@ -23,6 +44,23 @@
 
 .v2-root {
   --v2-glass: rgba(14, 20, 14, 0.78);
+
+  /* Stream geometry — the single source of truth for the left rail column.
+     Set the first three; the rail and content columns derive themselves, so
+     every row, day header and marker stays aligned automatically. */
+  --v2-gutter: 20px; /* page side padding */
+  --v2-time-w: 36px; /* right-aligned mono time/date column */
+  --v2-node: 30px; /* icon-in-ring diameter */
+  --v2-rail-x: calc(var(--v2-gutter) + var(--v2-time-w) + 12px + var(--v2-node) / 2);
+  --v2-content-x: calc(var(--v2-gutter) + var(--v2-time-w) + 12px + var(--v2-node) + 14px);
+
+  --v2-radius-card: 22px;
+  --v2-radius-row: 14px;
+}
+
+/* ── 2. Field & type ─────────────────────────────────────────────────────── */
+
+.v2-root {
   min-height: 100dvh;
   background:
     radial-gradient(820px 460px at 50% -14%, rgba(232, 200, 122, 0.085), transparent 60%),
@@ -35,9 +73,12 @@
   font-feature-settings: "cv11", "ss01";
 }
 
+/* Display serif. SOFT 0 (not 100) — the reference art has sharp Didone
+   terminals; softening rounds them off and the whole surface loses its edge.
+   This one line is the biggest lever on "does it look like the moodboard". */
 .v2-display {
   font-family: var(--font-v2-display), Georgia, serif;
-  font-variation-settings: "opsz" 144, "SOFT" 100;
+  font-variation-settings: "opsz" 144, "SOFT" 0;
   letter-spacing: -0.015em;
 }
 
@@ -47,7 +88,139 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Liquid glass (rail + portrait only — static elements) ---------- */
+/* ── 2b. Ink & tone — THE COLOUR API ─────────────────────────────────────────
+   IMPORTANT: Tailwind colour utilities (text-v2-now, bg-v2-status, …) DO NOT
+   EXIST on this route. This file declares its palette with `@theme inline` but
+   never imports Tailwind, so no `*-v2-*` utilities are ever generated — they
+   silently fall back to inherited ivory. Use the classes below instead.
+   Tailwind layout/size/arbitrary-value utilities (flex, px-4, text-[15px])
+   work normally; only the colour ones are absent.
+
+   Ink levels: v2-ink (primary) → v2-dim (secondary) → v2-faint (metadata).
+   Tones: ok · warn · block · muted · gold. `block` is reserved for true
+   blockers — a healthy screen shows none. */
+
+.v2-ink {
+  color: var(--color-v2-ink);
+}
+.v2-dim {
+  color: var(--color-v2-ink-dim);
+}
+.v2-faint {
+  color: var(--color-v2-ink-faint);
+}
+.v2-gold {
+  color: var(--color-v2-now);
+}
+
+.v2-tone-ok {
+  color: var(--color-v2-status);
+}
+.v2-tone-warn {
+  color: var(--color-v2-warn);
+}
+.v2-tone-block {
+  color: var(--color-v2-block);
+}
+.v2-tone-muted {
+  color: var(--color-v2-ink-faint);
+}
+.v2-tone-gold {
+  color: var(--color-v2-now);
+}
+
+/* Status bullet on a money row — coloured dot punched out of the field. */
+.v2-dot {
+  border-radius: 9999px;
+  box-shadow: 0 0 0 4px var(--color-v2-field);
+}
+.v2-dot-ok {
+  background: var(--color-v2-status);
+}
+.v2-dot-warn {
+  background: var(--color-v2-warn);
+}
+.v2-dot-block {
+  background: var(--color-v2-block);
+}
+.v2-dot-muted {
+  background: var(--color-v2-ink-faint);
+}
+.v2-dot-gold {
+  background: var(--color-v2-now);
+}
+
+.v2-border-line {
+  border-color: var(--color-v2-line);
+}
+.v2-border-gold {
+  border-color: var(--color-v2-now);
+}
+.v2-fill-warn {
+  background: var(--color-v2-warn);
+}
+
+/* Hairline separators and swatch fills used by the gallery. */
+.v2-hairline {
+  background: var(--color-v2-line);
+}
+.v2-fill-field {
+  background: var(--color-v2-field);
+}
+.v2-fill-raised {
+  background: var(--color-v2-raised);
+}
+.v2-fill-line {
+  background: var(--color-v2-line);
+}
+.v2-fill-ink {
+  background: var(--color-v2-ink);
+}
+.v2-fill-now {
+  background: var(--color-v2-now);
+}
+.v2-fill-now-deep {
+  background: var(--color-v2-now-deep);
+}
+.v2-fill-status {
+  background: var(--color-v2-status);
+}
+.v2-fill-block {
+  background: var(--color-v2-block);
+}
+
+/* Named type steps — use these, don't hand-set sizes. */
+.v2-hero {
+  font-size: 60px;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+.v2-title {
+  font-size: 36px;
+  line-height: 40px;
+}
+.v2-answer {
+  font-size: 29px;
+  line-height: 36px;
+}
+.v2-eyebrow {
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-v2-ink-faint);
+}
+.v2-wordmark {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+}
+
+/* ── 3. Surfaces ─────────────────────────────────────────────────────────── */
+
+/* Liquid glass — rail + Collecta only. Never on the stream. */
 .v2-glass {
   background: var(--v2-glass);
   backdrop-filter: blur(18px) saturate(150%);
@@ -68,23 +241,43 @@
   pointer-events: none;
 }
 
-.v2-portrait {
+/* Card — gold-hairline panel. Depth from border + shadow, NOT blur. */
+.v2-card {
   background:
-    linear-gradient(160deg, rgba(232, 200, 122, 0.16), rgba(232, 200, 122, 0.02)),
-    var(--v2-glass);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  border: 1px solid rgba(232, 200, 122, 0.45);
+    linear-gradient(168deg, rgba(232, 200, 122, 0.05), transparent 42%),
+    var(--color-v2-raised);
+  border: 1px solid rgba(232, 200, 122, 0.28);
+  border-radius: var(--v2-radius-card);
   box-shadow:
-    0 10px 28px -12px rgba(0, 0, 0, 0.85),
-    0 0 22px -6px rgba(232, 200, 122, 0.35),
-    inset 0 1px 0 rgba(240, 237, 230, 0.14),
-    inset 0 -8px 16px -12px rgba(232, 200, 122, 0.3);
+    0 18px 44px -22px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(240, 237, 230, 0.06);
 }
 
-/* ---------- Timeline geometry ---------- */
-/* Fine gold rail down the stream */
+/* Overlay card — the one blurred panel, only while open (Collecta sheet). */
+.v2-card-overlay {
+  background:
+    linear-gradient(168deg, rgba(232, 200, 122, 0.07), transparent 44%),
+    rgba(13, 19, 13, 0.92);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  border: 1px solid rgba(232, 200, 122, 0.34);
+  border-radius: var(--v2-radius-card);
+  box-shadow:
+    0 26px 60px -26px rgba(0, 0, 0, 0.95),
+    0 0 40px -20px rgba(232, 200, 122, 0.35),
+    inset 0 1px 0 rgba(240, 237, 230, 0.08);
+}
+
+/* ── 4. Timeline ─────────────────────────────────────────────────────────── */
+
+/* Fine gold rail down the stream. Positioned by --v2-rail-x. */
 .v2-rail-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--v2-rail-x);
+  width: 1px;
+  transform: translateX(-0.5px);
   background: linear-gradient(
     180deg,
     transparent,
@@ -92,41 +285,157 @@
     rgba(232, 200, 122, 0.32) 92%,
     transparent
   );
-  width: 1px;
+  pointer-events: none;
 }
 
-/* Circular icon node riding the rail — dark fill, gold hairline ring */
+/* Circular icon node riding the rail — dark fill, gold hairline ring.
+   Default = past/settled. --gold = future/live. --dot = ledger bullet. */
 .v2-node {
   background: #10160f;
-  border: 1px solid rgba(232, 200, 122, 0.4);
+  border: 1px solid rgba(232, 200, 122, 0.22);
   box-shadow:
-    0 0 0 3px rgba(11, 15, 12, 0.9),
-    0 0 10px -2px rgba(232, 200, 122, 0.18);
+    0 0 0 4px var(--color-v2-field),
+    0 0 10px -2px rgba(232, 200, 122, 0.1);
 }
-
-/* Gold accent — satin champagne with a subtle directional metallic grain */
-.v2-now-fill {
-  background: linear-gradient(135deg, #f4dfa8 0%, var(--color-v2-now) 45%, var(--color-v2-now-deep) 100%);
-}
-
-/* The glowing NOW pill — warm bloom, the hero moment */
-.v2-now-pill {
-  background: linear-gradient(160deg, rgba(232, 200, 122, 0.2), rgba(217, 179, 106, 0.1));
-  border: 1px solid rgba(232, 200, 122, 0.55);
+.v2-node--gold {
+  border-color: rgba(232, 200, 122, 0.55);
   box-shadow:
-    0 0 0 1px rgba(232, 200, 122, 0.22),
-    0 0 18px -2px rgba(232, 200, 122, 0.55),
-    0 0 44px -6px rgba(232, 200, 122, 0.35),
-    inset 0 1px 0 rgba(244, 223, 168, 0.35);
+    0 0 0 4px var(--color-v2-field),
+    0 0 12px -2px rgba(232, 200, 122, 0.28);
 }
-
-.v2-now-glow {
+.v2-node--live {
+  background: linear-gradient(135deg, #f4dfa8, var(--color-v2-now-deep));
+  border-color: rgba(244, 223, 168, 0.9);
   box-shadow:
-    0 0 0 1px rgba(232, 200, 122, 0.4),
-    0 0 16px -2px rgba(232, 200, 122, 0.55);
+    0 0 0 4px var(--color-v2-field),
+    0 0 16px -1px rgba(232, 200, 122, 0.7);
 }
 
-/* Gold underlined link — greeting queue line + active mode control */
+/* Row — content column only; the hairline never crosses the rail. */
+.v2-row {
+  position: relative;
+  transition: background 180ms ease;
+}
+.v2-row:active {
+  background: var(--color-v2-raised);
+}
+.v2-row-sep {
+  border-bottom: 1px solid rgba(34, 48, 31, 0.85);
+}
+.v2-row:last-child .v2-row-sep {
+  border-bottom-color: transparent;
+}
+
+/* Screens whose left column carries dates ("28 Jul") rather than times need a
+   wider column. Put this on the Screen; the rail re-derives itself. */
+.v2-wide-time {
+  --v2-time-w: 46px;
+  /* Money rows carry a small dot, not a 30px glyph ring — reclaim the width
+     for the subject so titles stop truncating. */
+  --v2-node: 20px;
+}
+
+/* Time column. Past reads faint; anything still ahead reads gold. */
+.v2-time {
+  width: var(--v2-time-w);
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--color-v2-ink-faint);
+}
+.v2-time--ahead {
+  color: var(--color-v2-now);
+}
+
+/* The NOW marker: full-bleed gold hairline + bloom, pill sits on it. */
+.v2-now-line {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(232, 200, 122, 0.55) 0%,
+    rgba(232, 200, 122, 0.28) 55%,
+    transparent 100%
+  );
+  box-shadow: 0 0 14px 0 rgba(232, 200, 122, 0.35);
+}
+
+/* Filled satin-gold pill with dark ink — the hero moment (NOW · 10:15). */
+.v2-pill-gold {
+  background: linear-gradient(140deg, #f6e3ae 0%, var(--color-v2-now) 46%, var(--color-v2-now-deep) 100%);
+  color: #1a1508;
+  box-shadow:
+    0 0 20px -3px rgba(232, 200, 122, 0.6),
+    0 0 48px -8px rgba(232, 200, 122, 0.4),
+    inset 0 1px 0 rgba(255, 248, 224, 0.55);
+}
+
+/* Sparkline end marker — the gold "you are here" dot on a trend line. */
+.v2-spark-end {
+  background: var(--color-v2-now);
+  box-shadow: 0 0 12px rgba(232, 200, 122, 0.7);
+}
+
+/* Outlined pill — dark fill, gold hairline (TODAY · 26 JUL on the ledger). */
+.v2-pill-outline {
+  background: rgba(19, 26, 20, 0.92);
+  border: 1px solid rgba(232, 200, 122, 0.5);
+  color: var(--color-v2-now);
+  box-shadow: 0 0 16px -6px rgba(232, 200, 122, 0.5);
+}
+
+/* ── 5. Controls ─────────────────────────────────────────────────────────── */
+
+/* Segmented mode control — HISTORY · TODAY · PLANNING / PAST · TODAY · FUTURE.
+   Not a filter: it scrolls the same stream to temporal anchors. */
+.v2-seg {
+  display: flex;
+  align-items: stretch;
+}
+.v2-seg-item {
+  flex: 1;
+  padding: 10px 4px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-v2-ink-faint);
+  border-bottom: 1.5px solid transparent;
+  transition:
+    color 180ms ease,
+    border-color 180ms ease;
+}
+.v2-seg-item[data-active="true"] {
+  color: var(--color-v2-ink);
+  border-bottom-color: var(--color-v2-now);
+}
+
+/* Satin gold — the single primary action per screen. Directional metallic
+   grain keeps it from reading as flat plastic. */
+.v2-gold-fill {
+  background:
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 3px),
+    linear-gradient(140deg, #f4dfa8 0%, var(--color-v2-now) 42%, var(--color-v2-now-deep) 100%);
+  color: #1a1508;
+}
+.v2-btn-gold {
+  box-shadow:
+    0 10px 26px -12px rgba(0, 0, 0, 0.85),
+    0 0 26px -10px rgba(232, 200, 122, 0.5),
+    inset 0 1px 0 rgba(255, 248, 224, 0.5);
+}
+.v2-btn-gold:active {
+  filter: brightness(0.94);
+}
+
+.v2-fab {
+  box-shadow:
+    0 8px 22px -8px rgba(0, 0, 0, 0.8),
+    0 0 26px -8px rgba(232, 200, 122, 0.5),
+    inset 0 1px 0 rgba(255, 248, 224, 0.5);
+}
+
+/* Gold underlined link — greeting queue line. */
 .v2-gold-link {
   color: var(--color-v2-now);
   text-decoration: underline;
@@ -135,21 +444,76 @@
   text-underline-offset: 4px;
 }
 
-/* Satin gold FAB with directional metallic grain */
-.v2-fab {
-  background:
-    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 3px),
-    linear-gradient(140deg, #f4dfa8 0%, var(--color-v2-now) 42%, var(--color-v2-now-deep) 100%);
-  color: #1a1508;
-  box-shadow:
-    0 8px 22px -8px rgba(0, 0, 0, 0.8),
-    0 0 26px -8px rgba(232, 200, 122, 0.5),
-    inset 0 1px 0 rgba(255, 248, 224, 0.5);
+/* Identity chip (DON ⌄) and initials avatar. */
+.v2-chip {
+  background: var(--color-v2-raised);
+  border: 1px solid rgba(232, 200, 122, 0.3);
+  color: var(--color-v2-ink);
+}
+.v2-avatar {
+  background: var(--color-v2-raised);
+  border: 1px solid rgba(232, 200, 122, 0.4);
+  color: var(--color-v2-now);
 }
 
-/* ---------- Named motion behaviors ---------- */
+/* Ask field — rounded dark pill with a hairline. */
+.v2-ask {
+  background: rgba(8, 11, 9, 0.7);
+  border: 1px solid rgba(232, 200, 122, 0.22);
+  color: var(--color-v2-ink);
+}
+.v2-ask::placeholder {
+  color: var(--color-v2-ink-faint);
+}
+.v2-ask:focus-visible {
+  outline: none;
+  border-color: rgba(232, 200, 122, 0.55);
+  box-shadow: 0 0 0 3px rgba(232, 200, 122, 0.12);
+}
 
-/* 1. Anchor Settle — now anchor eases into vertical center on load */
+/* Focus ring — one ring for the whole product. */
+.v2-root :focus-visible {
+  outline: 2px solid rgba(232, 200, 122, 0.7);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ── 6. Collecta ─────────────────────────────────────────────────────────── */
+
+/* The resting orb — gold-rimmed medallion floating above the rail. */
+.v2-orb {
+  background:
+    radial-gradient(120% 120% at 30% 20%, rgba(232, 200, 122, 0.18), transparent 55%),
+    var(--v2-glass);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(232, 200, 122, 0.45);
+  box-shadow:
+    0 10px 28px -12px rgba(0, 0, 0, 0.85),
+    0 0 26px -6px rgba(232, 200, 122, 0.4),
+    inset 0 1px 0 rgba(240, 237, 230, 0.14),
+    inset 0 -10px 18px -12px rgba(232, 200, 122, 0.35);
+}
+
+/* Portrait ring — the photographic avatar inside the panel header. */
+.v2-portrait {
+  border: 1px solid rgba(232, 200, 122, 0.6);
+  box-shadow:
+    0 0 0 1px rgba(11, 15, 12, 0.9),
+    0 0 20px -6px rgba(232, 200, 122, 0.45);
+}
+
+/* Presence dot. */
+.v2-presence {
+  background: var(--color-v2-status);
+  box-shadow:
+    0 0 0 2px var(--color-v2-field),
+    0 0 8px rgba(143, 203, 155, 0.8);
+}
+
+/* ── 7. Motion — six named behaviors ─────────────────────────────────────── */
+
+/* 1. Anchor Settle — the Now marker eases into place on load. */
 @keyframes v2-anchor-settle {
   from {
     transform: translateY(12px);
@@ -164,7 +528,7 @@
   animation: v2-anchor-settle 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* history rows stagger in behind the anchor */
+/* rows stagger in behind the anchor */
 @keyframes v2-row-in {
   from {
     opacity: 0;
@@ -180,7 +544,7 @@
   animation-delay: calc(var(--stagger, 0) * 40ms);
 }
 
-/* 2. Return Pulse — one restrained warm ring when jumping back to now */
+/* 2. Return Pulse — one restrained ring when jumping back to Now. */
 @keyframes v2-return-pulse {
   0% {
     transform: scale(1);
@@ -197,43 +561,75 @@
   box-shadow: 0 0 14px -2px rgba(232, 200, 122, 0.5);
 }
 
-/* 5. Row Reveal — press lift, gold edge draws in, action slides in */
-.v2-row {
-  transition: background 180ms ease;
-  position: relative;
+/* 3. Temporal Fade — applied as inline opacity per row (see kit.tsx
+   temporalOpacity). Cheap; never blur. */
+
+/* 4. Rail Materialize — the rail deepens while the stream is moving.
+   Screens set data-moving on the rail; no JS needed beyond a scroll flag. */
+.v2-rail-nav {
+  opacity: 0.82;
+  transition:
+    opacity 300ms ease,
+    backdrop-filter 300ms ease;
 }
-.v2-row:active {
-  background: var(--color-v2-raised);
+.v2-rail-nav[data-moving="true"] {
+  opacity: 1;
 }
+
+/* 5. Row Reveal — press lifts the row, node brightens, action slides in. */
 .v2-row:active .v2-node {
   border-color: rgba(232, 200, 122, 0.75);
   box-shadow:
-    0 0 0 3px rgba(11, 15, 12, 0.9),
+    0 0 0 4px var(--color-v2-field),
     0 0 14px -2px rgba(232, 200, 122, 0.45);
 }
 .v2-row .v2-node {
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 .v2-row .v2-row-action {
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
 }
 .v2-row:active .v2-row-action {
   transform: translateX(-4px);
 }
 
-/* ---------- Reduced motion: every behavior collapses to fade/instant ---------- */
+/* 6. Portrait Morph — the Collecta panel rises from the orb. */
+@keyframes v2-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.v2-panel-in {
+  animation: v2-panel-in 350ms cubic-bezier(0.32, 0.72, 0.24, 1) both;
+  transform-origin: 88% 100%;
+}
+
+/* ── 8. Reduced motion — every behavior collapses to fade/instant ─────────── */
+
 @media (prefers-reduced-motion: reduce) {
   .v2-anchor-settle,
   .v2-row-in,
-  .v2-return-pulse {
+  .v2-return-pulse,
+  .v2-panel-in {
     animation-duration: 100ms;
     animation-timing-function: ease;
   }
-  .v2-anchor-settle {
+  .v2-anchor-settle,
+  .v2-panel-in {
     animation-name: v2-row-in; /* fade only, no travel */
   }
   .v2-row,
   .v2-node,
+  .v2-rail-nav,
   .v2-row .v2-row-action {
     transition-duration: 1ms;
   }
