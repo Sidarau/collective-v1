@@ -6,25 +6,44 @@ export const dynamic = "force-dynamic";
 export default function V2Home() {
   const now = new Date();
   const stream = buildMockStream(now);
-  const groups = groupByDay(stream);
+  const groups = groupByDay(stream); // ascending by day, rows ascending within day
 
-  // Robinhood-style: newest at the top, anchored to NOW, scroll down into
-  // history. Split around "now", then order every slice newest-first.
-  const desc = <T extends { at: string }>(rows: T[]) =>
-    [...rows].sort((a, b) => b.at.localeCompare(a.at));
+  const dateLabel = (d: Date) =>
+    d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
-  // Up next — the forward strip pinned just under the Now anchor: upcoming
-  // today first, then the next few days, soonest first.
-  const upcomingGroups = groups
-    .map((g) => ({ ...g, rows: g.rows.filter((r) => new Date(r.at) > now) }))
-    .filter((g) => g.rows.length > 0);
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const dayDiff = (dayKey: string) =>
+    Math.round((startOfDay(new Date(dayKey)) - startOfDay(now)) / 86_400_000);
 
-  // History — below the strip, newest first: today (already happened), then
-  // yesterday, then older days. Scroll DOWN moves into the past.
-  const historyGroups = groups
-    .map((g) => ({ ...g, rows: desc(g.rows.filter((r) => new Date(r.at) <= now)) }))
-    .filter((g) => g.rows.length > 0)
-    .reverse();
+  // Robinhood-style single feed flowing away from the present:
+  //   1) near-future rows, soonest first (later today → tomorrow → beyond)
+  //   2) today's already-happened rows, newest first
+  //   3) yesterday, then older days, newest day first
+  // Each day is split into its future part and its past part so today's past
+  // rows land AFTER tomorrow's scheduled rows.
+  type FeedGroup = { dayKey: string; label: string; rows: typeof stream };
+  const futureGroups: FeedGroup[] = [];
+  const pastGroups: FeedGroup[] = [];
+
+  for (const g of groups) {
+    const diff = dayDiff(g.dayKey);
+    const future = g.rows.filter((r) => new Date(r.at) > now); // asc = soonest first
+    const past = g.rows.filter((r) => new Date(r.at) <= now).reverse(); // desc = newest first
+    if (future.length > 0) {
+      const label =
+        diff === 0 ? "Later today" : diff === 1 ? "Tomorrow" : dateLabel(new Date(g.dayKey));
+      futureGroups.push({ dayKey: `${g.dayKey}-future`, label, rows: future });
+    }
+    if (past.length > 0) {
+      const label =
+        diff === 0 ? "Today" : diff === -1 ? "Yesterday" : dateLabel(new Date(g.dayKey));
+      pastGroups.push({ dayKey: `${g.dayKey}-past`, label, rows: past });
+    }
+  }
+
+  // groups arrive ascending — future soonest-day first (already correct),
+  // past newest-day first (reverse).
+  const feedGroups = [...futureGroups, ...pastGroups.reverse()];
 
   const counters = [
     {
@@ -59,8 +78,7 @@ export default function V2Home() {
 
   return (
     <TimelineClient
-      historyGroups={historyGroups}
-      upcomingGroups={upcomingGroups}
+      feedGroups={feedGroups}
       counters={counters}
       nowISO={now.toISOString()}
       nowLabel={nowLabel}

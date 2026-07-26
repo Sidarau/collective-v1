@@ -91,6 +91,10 @@ export function buildMockStream(now: Date): OperationEvent[] {
     d.setHours(h, m, 0, 0);
     return d.toISOString();
   };
+  // Hours relative to `now` so there's always near-future content right under
+  // the Now pill, whatever time the page is opened.
+  const atRel = (plusHours: number, plusMin = 0) =>
+    new Date(now.getTime() + plusHours * 3_600_000 + plusMin * 60_000).toISOString();
 
   const rows: OperationEvent[] = [
     // ---- History ----
@@ -242,7 +246,7 @@ export function buildMockStream(now: Date): OperationEvent[] {
     // ---- Today, before now ----
     {
       id: "email_campaigns:0867",
-      at: at(0, 8, 50),
+      at: atRel(-3, -10),
       type: "communication",
       subject: "Ops digest",
       detail: "Morning summary sent to operators — 3 items flagged",
@@ -252,7 +256,7 @@ export function buildMockStream(now: Date): OperationEvent[] {
     },
     {
       id: "upkeep_tasks:0409",
-      at: at(0, 9, 40),
+      at: atRel(-2, -15),
       type: "upkeep",
       subject: "Casa Marina — Suite 4",
       detail: "Mid-stay refresh completed",
@@ -262,7 +266,7 @@ export function buildMockStream(now: Date): OperationEvent[] {
     },
     {
       id: "applications:0206gh",
-      at: at(0, 10, 15),
+      at: atRel(-1, -5),
       type: "application",
       subject: "Carmen Ortiz",
       detail: "New application — waiting on screening window pick",
@@ -271,20 +275,20 @@ export function buildMockStream(now: Date): OperationEvent[] {
       href: "/v2",
     },
 
-    // ---- Today, upcoming ----
+    // ---- Today, upcoming (first rows under the Now pill, soonest first) ----
     {
       id: "follow_ups:0093bb",
-      at: at(0, 13, 0),
+      at: atRel(1, 15),
       type: "follow_up",
       subject: "Petra Novak",
-      detail: "Second conversation this afternoon — prepare notes",
+      detail: "Second conversation coming up — prepare notes",
       status: "prepare",
       action: "Prepare",
       href: "/v2",
     },
     {
       id: "applications:0205ef",
-      at: at(0, 15, 30),
+      at: atRel(2, 45),
       type: "application",
       subject: "Dario Fuentes",
       detail: "Application awaiting review — referred by Sofia L.",
@@ -294,7 +298,7 @@ export function buildMockStream(now: Date): OperationEvent[] {
     },
     {
       id: "screening_calls:8e1202",
-      at: at(0, 17, 0),
+      at: atRel(4, 30),
       type: "screening",
       subject: "Elias Brandt",
       detail: "Screening call — 30 min, video link sent",

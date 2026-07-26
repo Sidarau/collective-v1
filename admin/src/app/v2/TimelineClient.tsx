@@ -31,8 +31,6 @@ import {
 
 type DayGroup = { dayKey: string; label: string; rows: OperationEvent[] };
 
-type Mode = "history" | "now" | "planning";
-
 const STATUS_TONE: Record<OperationStatus, string> = {
   complete: "text-v2-ink-faint",
   ready: "text-v2-status",
@@ -116,16 +114,10 @@ function TimeRow({ row, nowMs, stagger }: { row: OperationEvent; nowMs: number; 
   );
 }
 
-function DayHeader({ label, display }: { label: string; display?: boolean }) {
+function DayHeader({ label }: { label: string }) {
   return (
     <li className="flex items-center gap-3 pt-6 pr-2 pb-1 pl-[60px] first:pt-1">
-      <span
-        className={
-          display
-            ? "v2-display text-[22px] leading-[28px] text-v2-ink"
-            : "text-[10.5px] font-semibold tracking-[0.14em] text-v2-ink-faint uppercase"
-        }
-      >
+      <span className="text-[10.5px] font-semibold tracking-[0.14em] text-v2-ink-faint uppercase">
         {label}
       </span>
       <span className="h-px flex-1 bg-v2-line/70" />
@@ -144,8 +136,7 @@ function KeyholeMark({ className }: { className?: string }) {
 }
 
 export default function TimelineClient({
-  historyGroups,
-  upcomingGroups,
+  feedGroups,
   counters,
   nowISO,
   nowLabel,
@@ -153,8 +144,7 @@ export default function TimelineClient({
   greeting,
   userName,
 }: {
-  historyGroups: DayGroup[];
-  upcomingGroups: DayGroup[];
+  feedGroups: DayGroup[];
   counters: { label: string; count: number; display: string; href: string }[];
   nowISO: string;
   nowLabel: string;
@@ -165,13 +155,11 @@ export default function TimelineClient({
   const nowMs = new Date(nowISO).getTime();
   const scrollRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
-  const historyTopRef = useRef<HTMLDivElement>(null);
-  const planningRef = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<Mode>("now");
   const [pulseKey, setPulseKey] = useState(0);
 
   // Robinhood-style: NOW is the top anchor. The page opens with the Now pill
-  // at (or near) the top of the stream — scrolling DOWN moves into the past.
+  // pinned at the top of the stream — scrolling DOWN flows away from the
+  // present: near-future rows first, then today, then history.
   const anchorNowTop = useCallback((smooth: boolean) => {
     const scroller = scrollRef.current;
     const anchor = anchorRef.current;
@@ -184,24 +172,11 @@ export default function TimelineClient({
     anchorNowTop(false);
   }, [anchorNowTop]);
 
-  const jump = useCallback(
-    (m: Mode) => {
-      setMode(m);
-      const scroller = scrollRef.current;
-      if (!scroller) return;
-      if (m === "now") {
-        anchorNowTop(true);
-        setPulseKey((k) => k + 1); // Return Pulse
-      } else if (m === "history") {
-        const el = historyTopRef.current;
-        if (el) scroller.scrollTo({ top: Math.max(0, el.offsetTop - 12), behavior: "smooth" });
-      } else {
-        const el = planningRef.current;
-        if (el) scroller.scrollTo({ top: Math.max(0, el.offsetTop - 8), behavior: "smooth" });
-      }
-    },
-    [anchorNowTop],
-  );
+  // Return Pulse — tap the keyhole/wordmark to re-anchor to Now.
+  const returnToNow = useCallback(() => {
+    anchorNowTop(true);
+    setPulseKey((k) => k + 1);
+  }, [anchorNowTop]);
 
   let stagger = 0;
   const nextStagger = () => Math.min(stagger++, 10);
@@ -211,12 +186,17 @@ export default function TimelineClient({
       {/* Header — keyhole mark + wordmark, avatar chip, serif greeting, queue line */}
       <header className="shrink-0 px-4 pt-[max(env(safe-area-inset-top),14px)] pb-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={returnToNow}
+            aria-label="Back to now"
+            className="flex items-center gap-2"
+          >
             <KeyholeMark className="h-4 w-4 text-v2-now" />
             <span className="text-[11px] font-semibold tracking-[0.32em] text-v2-ink uppercase">
               Collective
             </span>
-          </div>
+          </button>
           <span className="flex h-8 w-8 items-center justify-center rounded-full border border-v2-now/40 bg-v2-raised text-[11px] font-semibold tracking-[0.04em] text-v2-now">
             {userName.slice(0, 2).toUpperCase()}
           </span>
@@ -238,38 +218,14 @@ export default function TimelineClient({
             </span>
           ))}
         </p>
-
-        {/* Mode jumps — spaced caps, active underlined in gold (no pill box) */}
-        <div className="mt-4 flex items-baseline gap-6">
-          {(
-            [
-              ["history", "History"],
-              ["now", "Today"],
-              ["planning", "Planning"],
-            ] as [Mode, string][]
-          ).map(([m, label]) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => jump(m)}
-              className={`pb-0.5 text-[11px] font-semibold tracking-[0.22em] uppercase transition-colors ${
-                mode === m
-                  ? "v2-gold-link"
-                  : "text-v2-ink-faint decoration-transparent underline-offset-4 hover:text-v2-ink-dim"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
       </header>
 
-      {/* The stream — scrolls; the fine gold rail runs down the left margin. */}
+      {/* The stream — ONE feed; the fine gold rail runs down the left margin. */}
       <div ref={scrollRef} className="relative flex-1 overflow-y-auto overscroll-contain">
         <div className="v2-rail-line pointer-events-none absolute top-0 bottom-0 left-[68px]" />
 
-        {/* ---- The Now anchor — top of the stream, the present moment ---- */}
-        <div ref={anchorRef} className="relative pt-1 pb-4">
+        {/* ---- The Now anchor — pinned top of the stream, the present ---- */}
+        <div ref={anchorRef} className="relative pt-1 pb-2">
           <div className="v2-anchor-settle relative flex items-center">
             <span className="absolute left-[68px] z-10 flex -translate-x-1/2 items-center justify-center">
               {pulseKey > 0 && (
@@ -290,25 +246,11 @@ export default function TimelineClient({
           </div>
         </div>
 
-        {/* Up next — compact forward strip pinned just under Now, soonest first */}
-        {upcomingGroups.length > 0 && (
-          <div ref={planningRef} className="relative">
-            <DayHeader label="Up next" />
-            {upcomingGroups.map((g) => (
-              <ul key={g.dayKey} className="relative">
-                {g.rows.map((row) => (
-                  <TimeRow key={row.id} row={row} nowMs={nowMs} stagger={nextStagger()} />
-                ))}
-              </ul>
-            ))}
-          </div>
-        )}
-
-        {/* History — below the strip, newest first; scroll DOWN into the past.
-            Temporal Fade recedes older rows. */}
-        <div ref={historyTopRef} className="h-2" />
-        {historyGroups.map((g) => (
-          <ul key={g.dayKey} className="relative">
+        {/* One continuous feed flowing away from the present: near-future rows
+            first (soonest first), then today, then older days. Day headers
+            group rows inline as you scroll DOWN into the past. */}
+        {feedGroups.map((g) => (
+          <ul key={`${g.dayKey}-${g.label}`} className="relative">
             <DayHeader label={g.label} />
             {g.rows.map((row) => (
               <TimeRow key={row.id} row={row} nowMs={nowMs} stagger={nextStagger()} />
