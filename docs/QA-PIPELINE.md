@@ -28,3 +28,9 @@ QA projects have **no git connection** — CLI deploys only, so QA always reflec
 - Porkbun API base: `https://api.porkbun.com` (bare domain 403s). opencollective.app DNS = Porkbun; myopencollective.com = Route53.
 - CI builds use placeholder envs only — no credentials in the workflow.
 - Time-relative e2e fixtures rot as dates slide: `expect.poll`, never fixed waits.
+
+## Gotchas (bit 2026-08-11)
+
+- **`vercel deploy` uses the shell's cwd, which persists across commands.** Promoting admin then member back-to-back as `cd admin && vercel deploy --prod --yes` followed by a bare `vercel deploy --prod --yes` (intending the repo root) redeployed **admin twice** instead of admin+member — the second command silently inherited the `admin/` cwd from the first. Always write each promote as a self-contained `cd <absolute-path> && vercel deploy --prod --yes`; never rely on a prior `cd` still being in effect, especially if the commands were issued together.
+- **QA has no git connection, so "promote" only has integrity if QA was deployed from the same commit you're about to ship.** If the working tree has moved past the last QA deploy (check `git log --since=<qa deploy timestamp>`), redeploy QA first, re-check it, *then* promote — don't promote a working tree QA never actually saw.
+- **This doc's step 1 (branch → PR → CI green → merge to `main`) is easy to skip under time pressure** when QA/prod deploys work from any working tree regardless of branch. Promoting straight from an unmerged feature branch bypasses the CI gate this doc exists to enforce. If that happens, say so explicitly in the handoff/report — don't let "diff was small" quietly stand in for "went through CI."
