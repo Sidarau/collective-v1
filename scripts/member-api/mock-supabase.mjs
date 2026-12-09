@@ -163,6 +163,15 @@ http
         } else if (req.method === "PATCH") {
           rows = filtered(table, url.searchParams).map((r) => Object.assign(r, JSON.parse(raw)));
         } else return send(405, { message: "method" });
+        if (table === "event_rsvps" && req.method === "POST") {
+          // Keep the embedded copy on each event in step with the table.
+          for (const r of rows) {
+            const list = events.find((e) => e.id === r.event_id)?.event_rsvps;
+            const mine = list?.find((x) => x.user_id === r.user_id);
+            if (mine) mine.status = r.status;
+            else list?.push({ event_id: r.event_id, user_id: r.user_id, status: r.status });
+          }
+        }
         const status = req.method === "POST" ? 201 : 200;
         if (!single) return send(status, rows);
         if (rows.length === 1) return send(status, rows[0]);
