@@ -21,6 +21,9 @@ import { getSupabaseAdmin } from "./supabase";
  */
 
 const SETTING_PREFIX = "gcal_oauth:";
+// Calendar calls run inline in page renders and booking actions; never let a
+// slow Google response hold the function open.
+const GOOGLE_TIMEOUT_MS = 8_000;
 export const GOOGLE_OAUTH_SCOPES =
   "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy";
 
@@ -68,6 +71,7 @@ export async function exchangeGoogleCode(
       grant_type: "authorization_code",
       redirect_uri: redirectUri,
     }),
+    signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
   });
   if (!res.ok) return { refreshToken: null, email: null };
   const json = (await res.json()) as {
@@ -151,6 +155,7 @@ async function accessTokenFor(refreshToken: string): Promise<string | null> {
       refresh_token: refreshToken,
       grant_type: "refresh_token",
     }),
+    signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
   });
   if (!res.ok) return null;
   const json = (await res.json()) as { access_token?: string };
@@ -182,6 +187,7 @@ export async function fetchGoogleBusy(
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({ timeMin, timeMax, items: [{ id: "primary" }] }),
+          signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
         });
         if (!res.ok) return [];
         const json = (await res.json()) as {
@@ -235,6 +241,7 @@ export async function pushGoogleEvent(
               start: { dateTime: event.startIso },
               end: { dateTime: event.endIso },
             }),
+            signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
           }
         );
         if (!res.ok) return;
@@ -262,7 +269,11 @@ export async function deleteGoogleEvent(eventIds: Record<string, string> | null)
         if (!token) return;
         await fetch(
           `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`,
-          { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
+          }
         );
       } catch {
         // fail-soft

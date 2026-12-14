@@ -14,6 +14,7 @@ import { renderRevision, KB_TEMPLATES, type KbTemplate } from "@core/kb-render";
 import { createRevision, publishRevision, getRevision } from "@core/kb-revisions";
 import { resolveTreeGrant, recordAccessEvent } from "@core/kb-access";
 import { doorPath } from "@/lib/format";
+import { withDeadline } from "@/lib/with-deadline";
 
 /** Accept ISO-with-offset ("2026-07-20T19:00:00+02:00" / "…Z") or villa
  *  wall-clock ("2026-07-20T19:00") — wall clock is read as Europe/Madrid. */
@@ -67,7 +68,10 @@ const err = (text: string) => ({ content: [{ type: "text" as const, text }], isE
 const ok = (text: string) => ({ content: [{ type: "text" as const, text }] });
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// Stateless request/response only (no SSE). Real tool calls finish in well
+// under a second; MCP_DEADLINE_MS cuts anything stuck before this cap.
+export const maxDuration = 25;
+const MCP_DEADLINE_MS = 20_000;
 
 /**
  * MCP endpoint for agents (Claude, Hermes, Codex…): the Collective knowledge
@@ -1095,14 +1099,51 @@ const handler = createMcpHandler(
   {},
   {
     basePath: "/api", // route lives at app/api/[transport] → endpoint is /api/mcp
-    maxDuration: 60,
+    maxDuration,
+    // The SSE transport needs Redis (not configured) and holds a connection
+    // open for maxDuration; streamable HTTP over POST is all we serve.
+    disableSse: true,
   }
 );
 
-async function authed(req: Request) {
-  const identity = await resolveAgent(req);
-  if (identity instanceof NextResponse) return identity;
-  return agentContext.run(identity, () => handler(req));
+const rpcError = (status: number, code: number, message: string, headers?: HeadersInit) =>
+  NextResponse.json({ jsonrpc: "2.0", error: { code, message }, id: null }, { status, headers });
+
+// mcp-handler only ever answers POST. Any request it doesn't write a response
+// for (HEAD probes, unparseable JSON bodies) leaves the function open until
+// maxDuration — billed in full and surfaced only as a 504. So: answer every
+// non-POST here, without auth or DB work, and validate the body before
+// handing over.
+function methodNotAllowed() {
+  return rpcError(405, -32000, "Method not allowed.", { Allow: "POST" });
 }
 
-export { authed as GET, authed as POST, authed as DELETE };
+async function POST(req: Request, { params }: { params: Promise<{ transport: string }> }) {
+  const { transport } = await params;
+  if (transport !== "mcp") return rpcError(404, -32000, "Not found");
+
+  const identity = await resolveAgent(req);
+  if (identity instanceof NextResponse) return identity;
+
+  const body = await req.text();
+  try {
+    JSON.parse(body);
+  } catch {
+    return rpcError(400, -32700, "Parse error: body must be JSON-RPC");
+  }
+  const forwarded = new Request(req.url, { method: "POST", headers: req.headers, body });
+
+  return withDeadline(
+    agentContext.run(identity, () => handler(forwarded)),
+    MCP_DEADLINE_MS,
+    "mcp",
+    () => rpcError(504, -32001, "Request timed out")
+  );
+}
+
+export {
+  POST,
+  methodNotAllowed as GET,
+  methodNotAllowed as HEAD,
+  methodNotAllowed as DELETE,
+};

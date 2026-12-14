@@ -3,6 +3,7 @@ import { searchKb } from "@core/kb";
 import { requireAgentOrAdmin } from "@/lib/agent-auth";
 
 export const runtime = "nodejs";
+export const maxDuration = 10;
 
 export async function GET(req: NextRequest) {
   const denied = await requireAgentOrAdmin(req);

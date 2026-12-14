@@ -4,6 +4,7 @@ import type { KbVisibility } from "@core/database.types";
 import { requireAgentOrAdmin } from "@/lib/agent-auth";
 
 export const runtime = "nodejs";
+export const maxDuration = 10;
 
 interface CreateBody {
   title?: string;
