@@ -9,7 +9,8 @@
     "build": "next build",
     "start": "next start --port 3001",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:mcp": "node --test scripts/mcp-smoke.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.0",

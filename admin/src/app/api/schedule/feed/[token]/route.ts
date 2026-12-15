@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from "@core/supabase";
 import type { ScreeningCallRow } from "@core/database.types";
 
 export const runtime = "nodejs";
+export const maxDuration = 10;
 export const dynamic = "force-dynamic";
 
 /**

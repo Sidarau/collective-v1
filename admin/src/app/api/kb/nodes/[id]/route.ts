@@ -4,6 +4,7 @@ import type { KbVisibility } from "@core/database.types";
 import { requireAgentOrAdmin } from "@/lib/agent-auth";
 
 export const runtime = "nodejs";
+export const maxDuration = 10;
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const denied = await requireAgentOrAdmin(req);

@@ -20,6 +20,16 @@ const supabaseServiceKey =
 
 export type Db = SupabaseClient<Database>;
 
+// A stalled DB/storage call must fail fast rather than hold a serverless
+// function open (and billed) until its maxDuration.
+const SUPABASE_FETCH_TIMEOUT_MS = 15_000;
+
+const fetchWithTimeout: typeof fetch = (input, init) => {
+  const timeout = AbortSignal.timeout(SUPABASE_FETCH_TIMEOUT_MS);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  return fetch(input, { ...init, signal });
+};
+
 // Server-side Supabase client (service role). Lazy so importing this module in
 // a browser bundle is side-effect free — the service key only exists on the
 // server, and an eager createClient() there crashes hydration (ZEUG-414).
@@ -31,6 +41,7 @@ export function getSupabaseAdmin(): Db {
         autoRefreshToken: false,
         persistSession: false,
       },
+      global: { fetch: fetchWithTimeout },
     });
   }
   return _supabaseAdmin;

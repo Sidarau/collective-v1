@@ -64,7 +64,7 @@ jobs:
           retention-days: 7
 
   admin:
-    name: admin (typecheck · lint · build)
+    name: admin (typecheck · lint · build · mcp smoke)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -85,6 +85,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
+      - run: npm run test:mcp
 
   member:
     name: member portal (lint · build)
